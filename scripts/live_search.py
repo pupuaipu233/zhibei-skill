@@ -19,6 +19,8 @@ def fetch(url: str, accept: str = "application/json") -> dict:
 
 
 def main() -> int:
+    sys.stdout.reconfigure(encoding="utf-8")
+    sys.stderr.reconfigure(encoding="utf-8")
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("query", help="Search phrase without student names or private details")
     parser.add_argument("--limit", type=int, default=5)
@@ -40,7 +42,7 @@ def main() -> int:
         ),
         (
             "Hacker News discussions",
-            "https://hn.algolia.com/api/v1/search?" + urllib.parse.urlencode({"query": query, "tags": "story,comment", "hitsPerPage": limit}),
+            "https://hn.algolia.com/api/v1/search?" + urllib.parse.urlencode({"query": query, "tags": "(story,comment)", "hitsPerPage": limit}),
             lambda payload: [
                 {"title": item.get("title") or (item.get("story_title") or "Comment"), "url": item.get("url") or item.get("story_url") or ("https://news.ycombinator.com/item?id=" + str(item.get("objectID", ""))), "date": item.get("created_at"), "excerpt": (item.get("comment_text") or "").replace("<p>", " ").replace("</p>", " ")[:350]}
                 for item in payload.get("hits", [])

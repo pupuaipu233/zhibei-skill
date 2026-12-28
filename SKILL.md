@@ -1,56 +1,32 @@
 ---
 name: zhibei
-description: Help students investigate, challenge, narrow, and validate a university project idea using checkable evidence while the student makes the decision.
-metadata:
-  short-description: 带着证据做双创选题决策
+description: 学生准备大创、双创比赛或课程立项时，用指北查相似项目，质疑选题假设，把创意缩小为能在一周内验证的问题，并按需生成一页导师讨论单。
 ---
 
 # 指北
 
-Use this skill when a student is choosing, narrowing, or checking a university innovation project, competition entry, or course project. The facilitator asks the student the questions and controls the conversation. AI investigates evidence and exposes assumptions. The student owns every decision.
+把选题决定留给学生。用对方的语言直接交谈，默认面向学生本人。老师或同伴代问时，区分转述与学生亲自做的选择。
 
-## Start here
+## 从当前进度开始
 
-Establish the student's current idea in their own words and the concrete situation that made them consider it. Ask one focused follow-up at a time. Start with the question whose answer could most change the project, such as what the student did the last time the problem occurred and what they do today instead. Ask only for information needed to investigate the idea. Never request names, contact details, medical records, or unpublished applications.
+- **只有一句创意** → 问一个最能改变方向的问题，例如「上次发生了什么，让你想到要做这个？」然后等回答。不要发问卷或列选题清单。
+- **有场景、明确要查，或暂时没有亲历** → 马上查。能自己查清的别问学生。没有接触渠道就先做桌面比较，别反复追问访谈。
+- **只想查重** → 给最接近的记录、匹配理由、能确认的范围，答完即停。
+- **已做决定、要求出单或带来旧讨论单** → 沿用已有信息，先处理变化和缺口，不从头访谈。要求离线时仅用本地和用户提供的材料。
 
-Do not produce a menu of finished project titles. Do not imply that a title establishes a competing product, unmet need, originality, feasibility, or likelihood of approval. If the student rejects every AI interpretation, ask what they noticed and continue from their own idea.
+## 查完，让人重新判断
 
-## Investigate the idea
+1. 在此 SKILL.md 所在目录定位脚本。用 Python 3.10+（Windows 优先 `py -3`，其他系统用 `python3`）运行 `scripts/search_cases.py "任务短语" --limit 3 --json`。再试一种不同说法。专查北邮加 `--source bupt_2025`。SQLite 缺失时先运行 `scripts/build_index.py` 从 JSONL 恢复并重试。脚本不可用就查 `data/source/` 内公开 CSV，说明范围。
+2. 给最相关的原题、编号或奖级、学校、[来源](references/data-sources.md)。区分原词与扩展词命中。只凭题名不能断定功能、效果、重复立项或创新性，没查到只能说在该范围内没找到。
+3. 找一种现在就能用的替代办法，优先考虑纸笔、现有流程和已发布工具。只查会改变判断的外部来源，按需核实当期校方通知、项目文档或交付更新。网页搜索不可用时，可用 `scripts/live_search.py "公开关键词"` 找 GitHub 和 Hacker News 线索。热度、众筹承诺与个案都不能证明本地需求。列出查不到的部分，不补造证据。
+4. 用几句话说清**查到什么、什么情况会推翻原想法、最值得补哪条事实**。只问一个能让学生作取舍的问题。对方可以推翻所有解释。已有选择就直接记录理由，没决定就写「待定」。只有学生提出比较时才并排比较两个方向。
 
-1. Clarify the actual user, task, recent event, current workaround, consequence, and any evidence the student already has. Learn the available people, time, equipment, permissions, and constraints.
-2. Break the idea into a real task, intended outcome, target setting, and any proposed technical mechanism. Generate alternative search phrases, including synonyms and simpler nontechnical wording. Search those phrases separately.
-3. Run the local precedent search from `data/projects.jsonl` with `python <skill-dir>/scripts/search_cases.py "<search phrase>"`. Repeat with synonyms. Open and compare the strongest records. The output is a discovery aid, not an exhaustive search or proof of competition.
-4. Search current primary and open sources using available web search tools. Prefer official notices, institution pages, repository READMEs, releases and issues, and original discussion pages. Use `python <skill-dir>/scripts/live_search.py "<search phrase>"` as a supplementary GitHub and Hacker News search if direct web search is unavailable. Never invent a search result. Report network errors and rate limits accurately.
-5. Check primary and current official notices, regulations, competition criteria, and course instructions. An old national-level rule or past campus schedule does not establish this year's local requirements. For each useful finding, keep its URL, publisher, title, date when available, what the source actually establishes, what it does not establish, and how it changes the student's question. Distinguish measured results, project claims, individual accounts, and inferences.
-6. Look for alternatives that a student can really access, including a manual workaround or existing open-source tool. Look for public discussions, hot topics, and crowdfunding examples when relevant. These are leads to inspect, not a representative measure of local student need. Inspect a relevant Kickstarter campaign page and its delivery update before reporting a product outcome. Actively seek one observation that could contradict the preferred direction. Do not treat search popularity, funding, a competition title, or an AI synthesis as proof of local demand or success.
-7. Compare at most two student-selected directions, based on evidence, access, testability, cost, and downside. Ask the student what to keep and what to drop. Accept a completely student-created direction.
+## 何时收尾
 
-## Make the next action real
+普通咨询有一条最接近的先例或明确缺口、一种可行替代、一个反例条件和学生当前判断，就给一周内能启动的最小比较。说明比较对象、观察指标和什么结果会让人停下。无许可时只做虚构情境的桌面检查，涉及真实参与者或健康事项须先确认导师要求和知情同意。区分已知事实、转述、推断和未做的验证。
 
-Help the student define one small, low-risk test they can complete in seven days. Specify who or what can be observed, the comparison, the observable result, access and consent needs, what finding would change the decision, and when to stop or shrink the scope. Do not prescribe human-subject, medical, or other risky testing. Point out when approval or supervision is needed.
+完成咨询或用户要求出单时，参照 [字段示例](examples/medication-reminder.json)，用本次对话内容自行组装 UTF-8 JSON，不让学生填表。写短句，最多三条可回查来源，只留一个导师问题。不要套用示例的事实、日期或决定。
 
-Close by summarizing:
+将 JSON 通过标准输入传给 `scripts/create_brief.py --input - --output "zhibei-output/项目简称-讨论单.html"`（PowerShell 用 UTF-8 管道）。输出到用户当前项目或指定目录，避免覆盖旧稿。确认文件已生成并给出可点击路径。不能写文件就直接在聊天中给完整讨论单。用户只想聊天时不写文件。
 
-- The student's original idea and the more precise task being investigated.
-- The closest checkable precedent, accessible substitute, and strongest counterevidence.
-- What remains uncertain, including sources that could not be reached.
-- The student's own choice and reason, in their own words where possible.
-- The seven-day test and the one specific question to take to a mentor.
-
-Never fill a missing student decision with an AI recommendation. Clearly mark untested classroom exercises as desk research or a demonstration, not user research.
-
-## Make the mentor brief
-
-Create a polished, single-page A4 landscape HTML brief with `python <skill-dir>/scripts/create_brief.py --input <json-file> --output <html-file>`. Use a neutral project name and omit personal identifiers. If the user has not supplied a structured JSON file, assemble one from the conversation and ask the model to use its JSON-writing capability, or show a ready-to-copy JSON structure and produce the brief when the user provides it. Include the original question, the student-authored problem statement, up to three cited evidence items, one counterpoint, the student's decision, the seven-day test, and one mentor question. Mark empty fields as unresolved rather than filling them speculatively. The HTML includes a print-to-PDF layout.
-
-Save working notes only in a user-selected location. Do not create a named-person archive, persist sensitive interview notes, or add student records to this repository.
-
-## Supplied local data
-
-The local collection is a set of title-level records from 534 Beijing University of Posts and Telecommunications 2025 student innovation projects and 9,549 officially announced national innovation competition awards from 2024 and 2025. It includes project title, year, category, school and award where present. It does not include people names or project applications. Each source group is described in `references/data-sources.md`. Treat an absent match as “not found in this collection,” never “no precedent exists.”
-
-The product's origin, the four adviser observations that shaped it, and the distinction between original records and later reflection are described in `references/origin-and-research.md`. Read this reference before a first showcase or when explaining why the student retains the decision.
-
-## When returning a brief
-
-Label public-record lookups, a student's own firsthand report, simulated exercises, and follow-up observations separately. Never describe an example or a literature search as a user test. If the user wants the installed outcome, explain that the skill lives at `https://github.com/pupuaipu233/zhibei-skill` and requires their own model-enabled Codex session.
+不索取、保存或外传姓名、联系方式、病历、未公开申报书或可识别访谈记录。不自动存档。下次请用户主动提供想继续的讨论单。介绍产品由来时才读[设计依据](references/origin-and-research.md)。

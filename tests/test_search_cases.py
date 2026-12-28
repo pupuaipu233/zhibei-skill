@@ -1,6 +1,7 @@
 import json
 import sqlite3
 import unittest
+from contextlib import closing
 from pathlib import Path
 
 from scripts.build_index import DATABASE
@@ -38,7 +39,7 @@ class SearchCasesTests(unittest.TestCase):
 
     def test_sqlite_index_matches_source_rows_without_requiring_writes(self):
         self.assertTrue(DATABASE.exists())
-        with sqlite3.connect(DATABASE.as_uri() + "?mode=ro", uri=True) as connection:
+        with closing(sqlite3.connect(DATABASE.as_uri() + "?mode=ro", uri=True)) as connection:
             total = connection.execute("SELECT COUNT(*) FROM projects").fetchone()[0]
         self.assertEqual(total, len(self.rows))
         candidates = load_candidates(get_phrases("智能药箱"), "bupt_2025")

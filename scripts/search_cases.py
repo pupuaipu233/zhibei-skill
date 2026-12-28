@@ -6,22 +6,36 @@ import argparse
 import json
 import re
 import sqlite3
+import sys
 import unicodedata
+from contextlib import closing
 from pathlib import Path
 
 DATA = Path(__file__).resolve().parents[1] / "data" / "projects.jsonl"
 DATABASE = DATA.with_name("precedents.sqlite3")
+SOURCE_URLS = {
+    "bupt_2025": "https://jwbs.bupt.edu.cn/info/1012/1271.htm",
+    "cx_2024": "https://www.moe.gov.cn/srcsite/A08/s7056/202504/t20250418_1187857.html",
+    "cx_2025": "https://www.moe.gov.cn/srcsite/A08/s7056/202602/t20260227_1429516.html",
+}
+MEDICATION = ("智能药箱", "药箱", "药盒", "用药提醒", "服药提醒", "服药记录", "药品管理", "老人用药")
 EXPANSIONS: dict[str, tuple[str, ...]] = {
-    "药箱": ("智能药箱", "药盒", "用药提醒", "服药提醒", "服药记录", "药品管理", "老人用药", "老年人"),
-    "药盒": ("智能药箱", "用药提醒", "服药提醒", "服药记录", "老人用药", "老年人"),
+    **dict.fromkeys(MEDICATION, MEDICATION),
     "双创": ("创新创业", "大学生创业", "创新训练", "创业训练", "双创助手", "高校双创", "选题"),
     "选题": ("课题", "项目申报", "立项", "创新创业", "创新训练", "双创"),
-    "字幕": ("课堂记录", "课堂笔记", "语音转写", "语音识别", "听障", "笔记"),
+    "字幕": ("课堂记录", "课堂笔记", "语音转写", "语音识别", "听障学生", "听障儿童", "听觉信息可视"),
     "笔记": ("课堂记录", "课堂笔记", "学习辅助", "语音转写", "听障"),
     "仓储": ("货架", "仓库", "找货", "库存管理", "物流"),
     "老人": ("老年人", "适老", "助老", "养老"),
 }
-GENERIC_CJK_BIGRAMS = {"智能", "高校", "平台", "服务", "系统", "大学", "学生", "项目", "研究", "创新", "创意", "技术", "发展", "应用", "基于"}
+GENERIC_CJK_BIGRAMS = {"智能", "高校", "平台", "服务", "系统", "大学", "学生", "课堂", "设计", "项目", "研究", "创新", "创意", "技术", "发展", "应用", "基于"}
+
+
+# Preserve known task words before falling back to character fragments for unknown phrases.
+VOCABULARY = GENERIC_CJK_BIGRAMS | set(EXPANSIONS) | {
+    word for synonyms in EXPANSIONS.values() for word in synonyms
+} | {"智能助手", "助手", "提醒", "用药", "独居", "课堂", "记录", "设计"}
+TOKEN = re.compile("|".join(sorted(VOCABULARY, key=lambda word: (-len(word), word))))
 
 
 def normalize(value: str) -> str:
@@ -36,17 +50,17 @@ def get_phrases(query: str) -> list[str]:
     cleaned = normalize(original)
     for trigger, additions in EXPANSIONS.items():
         if trigger in cleaned:
+            phrases.append(trigger)
             phrases.extend(additions)
-    for quoted in re.findall(r"[\u3400-\u9fff]{2,}|[a-z0-9][a-z0-9+._-]*", cleaned):
-        if len(quoted) >= 2:
-            phrases.append(quoted)
-            if re.fullmatch(r"[\u3400-\u9fff]+", quoted):
-                phrases.extend(
-                    quoted[index:index + width]
-                    for width in range(2, min(4, len(quoted)) + 1)
-                    for index in range(len(quoted) - width + 1)
-                    if width > 2 or quoted[index:index + width] not in GENERIC_CJK_BIGRAMS
-                )
+    for word in re.findall(r"[\u3400-\u9fff]{2,}|[a-z0-9][a-z0-9+._-]*", cleaned):
+        if re.fullmatch(r"[\u3400-\u9fff]+", word):
+            phrases.extend(t for t in TOKEN.findall(word) if t not in GENERIC_CJK_BIGRAMS)
+            for chunk in TOKEN.split(word):
+                if len(chunk) >= 2:
+                    phrases.append(chunk)
+                    phrases.extend(chunk[i:i+2] for i in range(len(chunk)-1))
+        elif len(word) >= 2:
+            phrases.append(word)
     return list(dict.fromkeys(normalize(term) for term in phrases if term.strip()))
 
 
@@ -62,12 +76,13 @@ def rank(records: list[dict], query: str) -> list[dict]:
         if not matches:
             continue
         exact = query_norm and query_norm in title
-        # A direct phrase match outranks a broad related-word hit.
-        score = (100 if exact else 0) + sum(min(12, len(term)) for term in matches)
+        # Count overlapping snippets only once. Keep a short explanation for the student.
+        matches = [t for t in matches if not any(t != other and t in other for other in matches)]
+        score = sum(min(12, len(term)) * (2 if term in query_norm else 1) for term in matches)
         if row.get("source") == "bupt_2025":
             score += 1
-        out.append({**row, "score": score, "matched_terms": matches, "direct_phrase_match": bool(exact)})
-    out.sort(key=lambda item: (-item["score"], -int(item.get("year", 0)), item.get("title", "")))
+        out.append({**row, "source_url": SOURCE_URLS.get(row["source"]), "score": score, "matched_terms": matches, "direct_phrase_match": bool(exact)})
+    out.sort(key=lambda item: (not item["direct_phrase_match"], -item["score"], -int(item.get("year", 0)), item.get("title", "")))
     return out
 
 
@@ -77,30 +92,39 @@ def load_candidates(phrases: list[str], source: str | None) -> list[dict]:
     terms = [term for term in phrases if len(term) >= 2]
     if not terms:
         return []
-    clauses = ["title LIKE ? ESCAPE '\\'"] * len(terms)
-    statement = "SELECT source, year, id, title, type, institution, department, award FROM projects WHERE "
-    parameters: list[str] = []
+    # Normalize each title once. Raw SQL LIKE misses spaces, full-width forms and mixed case.
+    statement = "SELECT source, year, id, title, type, institution, department, award FROM projects"
+    parameters = ()
     if source:
-        statement += "source = ? AND "
-        parameters.append(source)
-    statement += "(" + " OR ".join(clauses) + ") ORDER BY year DESC, title"
-    parameters.extend("%" + term.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%" for term in terms)
+        statement += " WHERE source = ?"
+        parameters = (source,)
     connection = sqlite3.connect(DATABASE.as_uri() + "?mode=ro", uri=True)
     connection.row_factory = sqlite3.Row
     try:
-        return [dict(row) for row in connection.execute(statement, parameters)]
+        candidates = []
+        for row in connection.execute(statement, parameters):
+            title = normalize(row["title"])
+            if any(term in title for term in terms):
+                candidates.append(dict(row))
+        return candidates
     finally:
         connection.close()
 
 
 def main() -> int:
+    sys.stdout.reconfigure(encoding="utf-8")
+    sys.stderr.reconfigure(encoding="utf-8")
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("query", help="A task, project, or problem phrase")
     parser.add_argument("--limit", type=int, default=12)
-    parser.add_argument("--source", help="Optional exact source, such as bupt_2025 or cx_2024")
+    parser.add_argument("--source", choices=tuple(SOURCE_URLS), help="Optional exact source, such as bupt_2025 or cx_2024")
     parser.add_argument("--json", action="store_true", help="Write machine-readable JSON")
     args = parser.parse_args()
-    with sqlite3.connect(DATABASE.as_uri() + "?mode=ro", uri=True) as database:
+    if not DATABASE.is_file():
+        parser.error("SQLite 索引缺失，请运行 scripts/build_index.py 后重试。")
+    if not args.query.strip():
+        parser.error("Enter a title or task phrase.")
+    with closing(sqlite3.connect(DATABASE.as_uri() + "?mode=ro", uri=True)) as database:
         total_records = database.execute("SELECT COUNT(*) FROM projects" + (" WHERE source = ?" if args.source else ""), (args.source,) if args.source else ()).fetchone()[0]
     records = load_candidates(get_phrases(args.query), args.source)
     results = rank(records, args.query)
@@ -113,6 +137,7 @@ def main() -> int:
             label = "DIRECT" if result["direct_phrase_match"] else "RELATED"
             print(f"\n[{label}] {result['year']} | {result['source']} | {result.get('type','')} | {result.get('institution','')} | {result.get('id','')}")
             print(f"  {result['title']}")
+            print("  Source:", result["source_url"])
             print("  Matched:", ", ".join(result["matched_terms"]))
     return 0
 

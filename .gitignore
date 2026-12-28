@@ -5,3 +5,5 @@ Thumbs.db
 output/
 .zhibei-sessions/
 *.session.json
+
+zhibei-output/

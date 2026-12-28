@@ -1,0 +1,4 @@
+interface:
+  display_name: "指北"
+  short_description: "带着证据做双创选题决策"
+  default_prompt: "用 $zhibei 和我一起调查并缩小这个立项想法。"

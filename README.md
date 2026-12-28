@@ -2,7 +2,7 @@
 
 **有一个想法，第一次见导师该带什么去？** 在 Codex 里跟 `$zhibei` 聊聊。它帮你找相似立项、比较现有做法，把你自己的取舍和一周内能做的验证整理成一页纸。
 
-[安装](#安装)　·　[完整对话与检索结果](examples/conversation-walkthrough.zh-CN.md)　·　[预览 PDF](examples/medication-reminder-brief.pdf)　·　[数据来源](references/data-sources.md)
+[安装](#安装)　·　[完整对话与检索结果](examples/conversation-walkthrough.zh-CN.md)　·　[预览 PDF](examples/medication-reminder-brief.pdf)　·　[数据来源](references/data-sources.md)　·　[30 个桌面模拟与复审记录](references/simulated-student-review.md)
 
 ## 从一句创意开始
 

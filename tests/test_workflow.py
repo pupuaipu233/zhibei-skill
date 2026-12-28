@@ -41,6 +41,25 @@ class ConsultationTests(unittest.TestCase):
         self.assertTrue(any("听障学生" in r["title"] for r in results[:4]))
         self.assertFalse(any(r["matched_terms"] == ["课堂"] for r in results))
 
+    @staticmethod
+    def rows_for_broad_test():
+        return [{"source":"bupt_2025","year":2025,"id":"x","title":"校园相关项目","type":"","institution":"","department":"","award":""}]
+
+    def test_broad_only_hits_and_arbitrary_chinese_bigrams_are_filtered(self):
+        for query in ["语言交换", "新手吉他练习", "宿舍种菜", "校园", "训练"]:
+            phrases = get_phrases(query)
+            self.assertFalse(any(term in {"语言", "交换", "游新", "球新", "舍种", "手吉"} for term in phrases))
+            rows = load_candidates(phrases, None)
+            self.assertEqual(rank(rows, query), [])
+        self.assertEqual(rank(self.rows_for_broad_test(), "校园"), [])
+        leads = rank(load_candidates(get_phrases("篮球传球训练"), None), "篮球传球训练")
+        self.assertTrue(leads)
+        self.assertTrue(all("篮球" in row["title"] for row in leads))
+        phrases = get_phrases("课堂字幕")
+        leads = rank(load_candidates(phrases, None), "课堂字幕")
+        self.assertTrue(any(row["title"].startswith("静感守护") for row in leads))
+        self.assertFalse(any(row["matched_terms"] == ["课堂"] for row in leads))
+
     def test_example_can_be_rendered_by_stdin_in_a_new_workspace(self):
         example = ROOT / "examples/medication-reminder.json"
         with tempfile.TemporaryDirectory() as directory:

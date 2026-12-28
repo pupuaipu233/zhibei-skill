@@ -28,13 +28,14 @@ EXPANSIONS: dict[str, tuple[str, ...]] = {
     "仓储": ("货架", "仓库", "找货", "库存管理", "物流"),
     "老人": ("老年人", "适老", "助老", "养老"),
 }
-GENERIC_CJK_BIGRAMS = {"智能", "高校", "平台", "服务", "系统", "大学", "学生", "课堂", "设计", "项目", "研究", "创新", "创意", "技术", "发展", "应用", "基于"}
-
-
-# Preserve known task words before falling back to character fragments for unknown phrases.
-VOCABULARY = GENERIC_CJK_BIGRAMS | set(EXPANSIONS) | {
-    word for synonyms in EXPANSIONS.values() for word in synonyms
-} | {"智能助手", "助手", "提醒", "用药", "独居", "课堂", "记录", "设计"}
+GENERIC_CJK_BIGRAMS = {"智能", "高校", "平台", "服务", "系统", "大学", "学生", "项目", "研究", "创新", "创意", "技术", "发展", "应用", "基于", "校园", "宿舍", "训练", "学习", "计划", "工具", "设计", "助手", "新手", "用户", "小程序", "软件", "教学", "课堂"}
+BROAD_TERMS = GENERIC_CJK_BIGRAMS | {"ai", "app"}
+VOCABULARY = BROAD_TERMS | set(EXPANSIONS) | {word for values in EXPANSIONS.values() for word in values} | {
+    "智能助手", "提醒", "用药", "独居", "字幕", "笔记", "文玩", "手工串珠",
+    "自行车", "骑行", "夜跑", "篮球", "足球", "排球", "羽毛球", "机器人",
+    "烘焙", "摄影", "手串", "游戏", "语言交换", "播客", "剪辑", "环保", "外卖",
+    "收纳", "宠物", "志愿服务", "无障碍", "背单词", "药箱", "药盒", "发球",
+}
 TOKEN = re.compile("|".join(sorted(VOCABULARY, key=lambda word: (-len(word), word))))
 
 
@@ -52,15 +53,13 @@ def get_phrases(query: str) -> list[str]:
         if trigger in cleaned:
             phrases.append(trigger)
             phrases.extend(additions)
-    for word in re.findall(r"[\u3400-\u9fff]{2,}|[a-z0-9][a-z0-9+._-]*", cleaned):
-        if re.fullmatch(r"[\u3400-\u9fff]+", word):
-            phrases.extend(t for t in TOKEN.findall(word) if t not in GENERIC_CJK_BIGRAMS)
-            for chunk in TOKEN.split(word):
-                if len(chunk) >= 2:
-                    phrases.append(chunk)
-                    phrases.extend(chunk[i:i+2] for i in range(len(chunk)-1))
-        elif len(word) >= 2:
-            phrases.append(word)
+    for token in TOKEN.findall(cleaned):
+        if token not in BROAD_TERMS:
+            phrases.append(token)
+    # Unknown concepts remain intact for a direct title check. Never manufacture
+    # evidence by matching arbitrary two-character fragments from a Chinese phrase.
+    if len(cleaned) >= 3:
+        phrases.append(cleaned)
     return list(dict.fromkeys(normalize(term) for term in phrases if term.strip()))
 
 
@@ -72,10 +71,11 @@ def rank(records: list[dict], query: str) -> list[dict]:
         title = normalize(row.get("title", ""))
         if not title:
             continue
-        matches = [term for term in phrases if len(term) >= 2 and term in title]
-        if not matches:
+        all_matches = [term for term in phrases if len(term) >= 2 and term in title]
+        exact = query_norm and query_norm not in BROAD_TERMS and query_norm in title
+        matches = [term for term in all_matches if term not in BROAD_TERMS]
+        if not exact and not matches:
             continue
-        exact = query_norm and query_norm in title
         # Count overlapping snippets only once. Keep a short explanation for the student.
         matches = [t for t in matches if not any(t != other and t in other for other in matches)]
         score = sum(min(12, len(term)) * (2 if term in query_norm else 1) for term in matches)
@@ -129,12 +129,12 @@ def main() -> int:
     records = load_candidates(get_phrases(args.query), args.source)
     results = rank(records, args.query)
     if args.json:
-        print(json.dumps({"query": args.query, "collection_records": total_records, "candidate_records": len(records), "expansion_terms": get_phrases(args.query)[1:], "results": results[:max(0, args.limit)]}, ensure_ascii=False, indent=2))
+        print(json.dumps({"query": args.query, "collection_records": total_records, "candidate_records": len(results), "expansion_terms": get_phrases(args.query)[1:], "results": results[:max(0, args.limit)]}, ensure_ascii=False, indent=2))
     else:
-        print(f"Found {len(results)} title-level matches among {total_records} collection records ({len(records)} candidate rows). This is not an exhaustive search.")
+        print(f"Usable title leads: {len(results)} of {total_records:,} collection records scanned. No result means this collection found no usable title lead, not that no precedent exists.")
         print("Search terms:", ", ".join(get_phrases(args.query)))
         for result in results[:max(0, args.limit)]:
-            label = "DIRECT" if result["direct_phrase_match"] else "RELATED"
+            label = "原词命中" if result["direct_phrase_match"] else "具体主题线索"
             print(f"\n[{label}] {result['year']} | {result['source']} | {result.get('type','')} | {result.get('institution','')} | {result.get('id','')}")
             print(f"  {result['title']}")
             print("  Source:", result["source_url"])

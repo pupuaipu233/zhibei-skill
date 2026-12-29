@@ -1,0 +1,5 @@
+blank_issues_enabled: false
+contact_links:
+  - name: 使用方法和选题讨论
+    url: https://github.com/pupuaipu233/zhibei-skill/discussions
+    about: 交流使用方法，或讨论一个尚未查证的选题想法。

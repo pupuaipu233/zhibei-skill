@@ -1,0 +1,40 @@
+name: 搜索反馈
+description: 报告一条漏掉的公开记录或不相关的命中。
+title: "[搜索反馈] "
+labels:
+  - search-feedback
+body:
+  - type: markdown
+    attributes:
+      value: |
+        请提供可以公开核对的查询和来源。不要填写个人信息、访谈原文或未公开的申报材料。
+  - type: input
+    id: query
+    attributes:
+      label: 输入的搜索词
+      placeholder: 例如，课堂字幕
+    validations:
+      required: true
+  - type: dropdown
+    id: kind
+    attributes:
+      label: 遇到什么情况？
+      options:
+        - 预期的公开记录没有出现
+        - 出现了不相关的记录
+        - 其他搜索问题
+    validations:
+      required: true
+  - type: input
+    id: source
+    attributes:
+      label: 公开来源链接或名录范围
+      description: 可填官方名单链接和项目题名；没有链接时请说明名单年份与主办方。
+  - type: textarea
+    id: details
+    attributes:
+      label: 发生了什么？
+      description: 写出可重复的查询步骤，以及实际出现或缺少的结果。
+      render: text
+    validations:
+      required: true
